@@ -9,127 +9,125 @@ app_file: app.py
 pinned: false
 ---
 
-# DistilBERT Text Classification — Complete NLP Learning & Project Guide
+# DistilBERT Text Classification — Beginner-to-Advanced NLP Guide
 
-Welcome! This project is a complete, beginner-friendly NLP pipeline that fine-tunes **DistilBERT** (`distilbert-base-uncased`) on the **Emotion** dataset (`dair-ai/emotion`) using the Hugging Face `Trainer` API, and deploys it as an interactive **Gradio** web app on **Hugging Face Spaces**.
+This project fine-tunes **DistilBERT** (`distilbert-base-uncased`) on the **Emotion** dataset (`dair-ai/emotion`) using the Hugging Face `Trainer` API and deploys an interactive **Gradio** web app on **Hugging Face Spaces**.
 
-It is written so anyone learning NLP can understand **what each folder does**, **what every function does**, **why each tool was chosen**, and **why alternatives were not used**.
-
----
-
-## 1. Simple NLP Learning Steps (How This Project Works)
-
-If you are new to NLP, follow these 6 steps—this project implements them in order:
-
-1. **Get & Clean Data (`src/data.py`):**
-   Download labeled text examples (e.g., `"I feel so happy today"` → `joy`), check that the required splits (`train`, `validation`) exist, and remove empty or broken rows.
-2. **Tokenize Text (`src/data.py`):**
-   Models only understand numbers, not words. A **Tokenizer** splits text into subword tokens (WordPiece), adds special tokens (`[CLS]` at the start, `[SEP]` at the end), and converts them to integer IDs (`input_ids`) plus an `attention_mask` (`1` for real tokens, `0` for padding).
-3. **Batch & Pad Efficiently (`DataCollatorWithPadding`):**
-   Sentences have different lengths. Instead of padding every sentence to 256 tokens up front, we pad each batch dynamically to the longest sentence in *that* batch.
-4. **Fine-Tune a Pre-Trained Model (`src/train.py`):**
-   Load `distilbert-base-uncased` (which already understands English) with a classification head on top, and train it for 3 epochs on our 6 emotion classes using Hugging Face `Trainer`.
-5. **Evaluate & Save the Best Checkpoint (`src/train.py`):**
-   After every epoch, measure **Accuracy**, **Weighted F1**, and **Macro F1** on the validation set. Save the best-performing model (`best_model/`) and scores (`metrics.json`).
-6. **Serve Predictions in a Web UI (`src/predict.py` + `app.py`):**
-   Load the saved model, validate user input, run `softmax` to get class probabilities, and display them in a Gradio web app.
+This guide is written for **complete beginners up to advanced learners**—explaining every package, every NLP term, how to configure, how datasets work, how to train, and how to predict.
 
 ---
 
-## 2. Folder & File Structure (Why Each Exists)
+## 1. Packages We Use (And Why)
 
-```text
-NLP/
-├── src/                    # Core Python package (keeps logic modular & testable)
-│   ├── __init__.py         # Marks src/ as a Python package
-│   ├── config.py           # All settings & hyperparameters in one place
-│   ├── data.py             # Dataset loading, validation, cleaning & tokenization
-│   ├── train.py            # Model training, evaluation & Hugging Face Hub upload
-│   └── predict.py          # Reusable inference class with input validation
-├── tests/                  # Automated unit tests
-│   └── test_pipeline.py    # Verifies validation, label maps & error handling
-├── artifacts/              # Created automatically when you train
-│   └── distilbert-emotion/
-│       ├── best_model/     # Saved model weights + tokenizer + label config
-│       └── metrics.json    # Validation & test scores
-├── app.py                  # Gradio web interface (entry point for HF Spaces)
-├── requirements.txt        # Exact Python libraries needed locally & on Spaces
-├── pyproject.toml          # Tells pytest where to find src/
-├── viva_prep.txt           # Plain-text Q&A (Basic to Advanced) for viva prep
-└── README.md               # This guide + Hugging Face Spaces YAML header
+| Package | What It Does in Plain English |
+| :--- | :--- |
+| **`transformers`** | Hugging Face's main library. Gives us `AutoTokenizer`, `AutoModelForSequenceClassification`, `DataCollatorWithPadding`, `TrainingArguments`, and `Trainer`. |
+| **`datasets`** | Downloads and caches datasets (like `dair-ai/emotion`) with one line (`load_dataset`) and runs fast batch tokenization (`.map()`). |
+| **`evaluate`** | Computes standard ML metrics (`accuracy`, `f1`) cleanly without writing formulas by hand. |
+| **`scikit-learn`** | Required under the hood by `evaluate` to calculate F1 scores. |
+| **`torch` (PyTorch)** | The deep learning engine that runs matrix math, GPU acceleration (`cuda`), backpropagation, and `softmax`. |
+| **`accelerate`** | Required by Hugging Face `Trainer` to manage CPU/GPU devices and mixed precision (`fp16`) automatically. |
+| **`gradio`** | Turns our Python `predict()` function into a shareable web UI (`app.py`) with text boxes, probability bars, and example buttons. |
+| **`huggingface-hub`** | Lets us log in and upload (`--push-to-hub`) our trained model to Hugging Face Hub so Spaces can load it. |
+| **`pytest`** | Runs automated tests (`tests/test_pipeline.py`) to verify data validation and error handling. |
+
+---
+
+## 2. NLP Terminology Explained (Basic to Advanced)
+
+### Basic Level
+- **Dataset & Splits (`train`, `validation`, `test`):**
+  - **Train set:** Examples the model studies to learn patterns (updating its weights).
+  - **Validation set:** Examples checked after every epoch to tune/pick the best checkpoint (the model does *not* train on these).
+  - **Test set:** Unseen examples checked only at the end to report the final honest score.
+- **Tokenizer:**
+  Computers cannot read words—they only understand numbers. A **tokenizer** splits text into smaller pieces (tokens) and maps each piece to a number ID from the model's vocabulary.
+  - DistilBERT uses **WordPiece tokenization**, which splits rare words into common subwords (e.g., `"unhappily"` → `["un", "##happily"]`) so it never gets stuck on unknown words.
+  - Special tokens added automatically:
+    - **`[CLS]`** at the start of the sentence (its output vector represents the whole sentence for classification).
+    - **`[SEP]`** at the end of the sentence.
+  - **`attention_mask`:** A list of `1`s and `0`s (`1` = real word token, `0` = empty padding token) so the model ignores padding.
+- **Epoch:**
+  **1 epoch = 1 complete pass** through the entire training dataset. In our config, `num_train_epochs=3` means the model sees every training sentence 3 times.
+- **Batch Size:**
+  Instead of feeding 1 sentence at a time (too slow) or all 16,000 sentences at once (crashes memory), we feed small groups called **batches** (e.g., `train_batch_size=16` sentences per step).
+
+### Intermediate Level
+- **Dynamic Padding (`DataCollatorWithPadding`):**
+  Sentences in a batch have different lengths. Instead of padding every sentence in the whole dataset to `max_length=256`, `DataCollatorWithPadding` pads each batch only to the length of the longest sentence in *that* batch—saving memory and speeding up training.
+- **`max_length` & Truncation:**
+  DistilBERT can read at most 512 tokens. We set `max_length=256` with `truncation=True` so longer inputs are safely cut at 256 tokens instead of crashing.
+- **Learning Rate (`2e-5`):**
+  Controls how big each weight update step is. Since DistilBERT is already pre-trained, we use a tiny learning rate (`0.00002`) so we gently adapt it without erasing its existing English knowledge.
+- **Accuracy vs. Precision, Recall, and F1 Score:**
+  - **Accuracy:** `% of all predictions that were right`. Good when classes are balanced, misleading when one class dominates.
+  - **Precision:** Out of everything the model predicted as `joy`, how many were actually `joy`?
+  - **Recall:** Out of all true `joy` examples, how many did the model find?
+  - **F1 Score:** The harmonic mean of Precision and Recall: `2 * (Precision * Recall) / (Precision + Recall)`. It balances both.
+    - **Macro F1:** Averages F1 equally across all 6 classes (treats rare classes just as importantly as common ones).
+    - **Weighted F1:** Averages F1 weighted by how many examples each class has.
+
+### Advanced Level
+- **Logits & Softmax:**
+  The model outputs raw, unnormalized scores called **logits** (one number per class). **Softmax** converts logits into probabilities between `0` and `1` that add up to `1.0` (`100%`).
+- **Warmup Ratio (`0.1`) & Weight Decay (`0.01`):**
+  - **Warmup:** Gradually ramps up the learning rate for the first 10% of steps so early gradients don't destabilize the model.
+  - **Weight Decay:** Penalizes overly large weights to reduce overfitting.
+- **Overfitting & Early Stopping (`EarlyStoppingCallback`):**
+  When training loss keeps dropping but validation loss starts rising, the model is memorizing rather than generalizing (**overfitting**). `EarlyStoppingCallback` stops training if validation F1 stops improving, and `load_best_model_at_end=True` restores the best checkpoint.
+- **Mixed Precision (`fp16`):**
+  Uses 16-bit floats instead of 32-bit floats on NVIDIA GPUs, cutting VRAM usage and speeding up training with minimal accuracy change.
+
+---
+
+## 3. How to Configure (`src/config.py`)
+
+All settings live in one dataclass, `ProjectConfig`, inside `src/config.py`:
+
+```python
+@dataclass(frozen=True)
+class ProjectConfig:
+    model_name: str = "distilbert-base-uncased"   # Base Hugging Face model
+    dataset_name: str = "dair-ai/emotion"         # Hugging Face dataset ID
+    text_column: str = "text"                     # Column containing input sentences
+    label_column: str = "label"                   # Column containing integer class IDs
+    max_length: int = 256                         # Max tokens per input
+
+    output_dir: Path = Path("artifacts/distilbert-emotion")
+    learning_rate: float = 2e-5
+    train_batch_size: int = 16
+    eval_batch_size: int = 32
+    num_train_epochs: int = 3
+    weight_decay: float = 0.01
+    warmup_ratio: float = 0.1
+    seed: int = 42
+    hub_model_id: str | None = None               # e.g. "your-name/distilbert-emotion"
 ```
 
-### Why Separate `src/`, `tests/`, and `app.py` Instead of One Big Script?
-- **Maintainability:** Changing a hyperparameter only touches `src/config.py`; changing the UI only touches `app.py`.
-- **Reusability:** Both `app.py` and `tests/` import `src/predict.py` without duplicating inference code.
-- **Testability:** Keeping functions small lets `pytest` test data validation and error handling without running a full GPU training job.
+- **To change defaults permanently:** Edit values in `src/config.py`.
+- **To override temporarily without editing code:** Pass CLI flags to `python -m src.train` (see Section 5).
 
 ---
 
-## 3. File-by-File & Function-by-Function Guide
+## 4. How the Dataset Works (`src/data.py`)
 
-### `src/config.py`
-- **`ProjectConfig` (frozen dataclass):** Stores `model_name` (`distilbert-base-uncased`), `dataset_name` (`dair-ai/emotion`), `max_length` (`256`), `learning_rate` (`2e-5`), batch sizes, `num_train_epochs` (`3`), `weight_decay` (`0.01`), `warmup_ratio` (`0.1`), `seed` (`42`), and `output_dir`.
-  - *Why frozen?* Prevents accidental edits to config values mid-run.
+You **do not** need to download CSV files manually. `src/data.py` handles everything automatically:
 
-### `src/data.py`
-- **`validate_dataset(dataset, config)`:** Checks that `dataset` is a `DatasetDict` and contains `train` and `validation` splits with `text` and `label` columns. Fails fast with a clear error if a wrong dataset is passed.
-- **`extract_label_mappings(dataset, label_column)`:** Builds `id2label` (`{0: "sadness", 1: "joy", ...}`) and `label2id` (`{"sadness": 0, ...}`) dictionaries from the dataset's `ClassLabel` feature.
-- **`load_and_prepare_data(config)`:**
-  1. Downloads/loads the dataset via `load_dataset`.
-  2. Calls `validate_dataset`.
-  3. Filters out null or whitespace-only rows.
-  4. Loads `AutoTokenizer.from_pretrained(config.model_name)`.
-  5. Tokenizes in batches (`truncation=True`, `max_length=256`).
-  6. Creates `DataCollatorWithPadding(tokenizer=tokenizer)` for dynamic batch padding.
+1. **Download:** `load_dataset(config.dataset_name)` fetches `dair-ai/emotion` from Hugging Face Hub (public, no login needed) and caches it locally.
+2. **Validate (`validate_dataset`):** Checks that `train` and `validation` splits exist and contain `text` and `label` columns.
+3. **Clean:** Filters out null or whitespace-only text rows.
+4. **Extract Labels (`extract_label_mappings`):** Reads `id2label` (`{0: "sadness", 1: "joy", ...}`) and `label2id` (`{"sadness": 0, ...}`).
+5. **Tokenize & Collate:** Tokenizes text in batches and creates `DataCollatorWithPadding` for dynamic batch padding.
 
-### `src/train.py`
-- **`build_compute_metrics()`:** Uses Hugging Face `evaluate` to compute `accuracy`, weighted `f1`, and `f1_macro` from model logits.
-- **`train(config, push_to_hub=False)`:**
-  1. Sets random seed (`set_seed(config.seed)`) for reproducible results.
-  2. Auto-detects GPU (`fp16=torch.cuda.is_available()`).
-  3. Loads `AutoModelForSequenceClassification` with `num_labels`, `id2label`, and `label2id`.
-  4. Configures `TrainingArguments` (evaluates & saves every epoch, keeps `save_total_limit=2`, selects best checkpoint by `f1` via `load_best_model_at_end=True`).
-  5. Runs `Trainer.train()` with `EarlyStoppingCallback(early_stopping_patience=2)` and catches `torch.cuda.OutOfMemoryError` with helpful advice.
-  6. Evaluates on `validation` and `test` splits, saves `best_model/` and `metrics.json`, and optionally pushes to Hugging Face Hub.
-- **`parse_args()` & `main()`:** Provides a CLI interface (`python -m src.train --epochs 3 ...`).
-
-### `src/predict.py`
-- **`PredictionResult`:** Structured dataclass holding `label`, `confidence`, `scores` (all class probabilities), and `was_truncated` (`True` if input exceeded `max_length` tokens).
-- **`resolve_model_source(model_source=None)`:** Checks `model_source` argument → `MODEL_ID` environment variable → local `artifacts/distilbert-emotion/best_model`. Raises a clear `FileNotFoundError` if none exist.
-- **`TextClassifier`:**
-  - `__init__`: Loads tokenizer and model onto GPU (if available) or CPU in `eval()` mode.
-  - `predict(text)`: Rejects empty/non-string text (`ValueError`), checks if token count exceeds `max_length`, runs inference inside `with torch.no_grad():`, applies `torch.softmax`, and returns `PredictionResult`.
-
-### `app.py`
-- **`get_classifier()`:** Lazy-loads and caches a single `TextClassifier` instance so the model is not reloaded on every user click.
-- **`classify_text(text)`:** Gradio callback. Rejects empty input with `gr.Error`, shows a `gr.Warning` if text was truncated, and returns class probability scores.
-- **`build_demo()`:** Builds the `gr.Interface` with a textbox, `gr.Label(num_top_classes=6)` probability bars, and 5 curated example sentences.
-
-### `tests/test_pipeline.py`
-- Uses `pytest` and a tiny in-memory dummy dataset to verify `validate_dataset`, `extract_label_mappings`, `resolve_model_source`, and empty-text rejection in `TextClassifier.predict`—fast and requires no GPU or internet.
+> **Using another Hugging Face dataset?**
+> Pass `--dataset-name <hf-dataset-id>` (as long as it has `train`/`validation` splits and `text`/`label` columns, or update `text_column`/`label_column` in `src/config.py`).
 
 ---
 
-## 4. Why Used vs. Why NOT Used (Design Decisions)
+## 5. How to Train (`src/train.py`)
 
-| Choice Made | Why We Used It | Why We Did NOT Use the Alternative |
-| :--- | :--- | :--- |
-| **`distilbert-base-uncased`** | 40% smaller and 60% faster than BERT while keeping ~97% of its accuracy; runs well on free Colab GPUs and CPU Spaces. | **Full BERT-base** is slower and heavier; **GPT/LLMs** are decoder-only (built for text generation, overkill and expensive for 6-class classification). |
-| **Hugging Face `Trainer` API** | Handles training loop, `AdamW`, LR warmup, `fp16`, checkpointing, early stopping, and Hub upload in clean, standard code. | **Raw PyTorch loop** requires 100+ lines of boilerplate (manual optimizer, scheduler, eval loop, checkpointing) and is more error-prone. |
-| **`DataCollatorWithPadding`** | **Dynamic padding** pads each batch only to its longest sentence, saving memory and speeding up training. | **Static `padding="max_length"`** pads every short sentence to 256 tokens, wasting compute on `[PAD]` tokens. |
-| **`dair-ai/emotion` (6 classes)** | Multi-class problem demonstrates `id2label`/`label2id` mapping and F1 metrics much better than 2-class sentiment. | **Binary datasets (e.g., IMDb)** only show 0/1 classification and don't showcase multi-class probability bars in Gradio. |
-| **`id2label` & `label2id` in model** | Saves label names inside `config.json` so inference code never needs hardcoded label lists. | **Hardcoding labels in `app.py`** breaks if you retrain on a different dataset or class order. |
-| **Accuracy + Weighted & Macro F1** | Macro F1 exposes poor performance on rare classes; Weighted F1 reflects overall distribution. | **Accuracy alone** can look high on imbalanced datasets even when the model ignores minority classes. |
-| **`EarlyStoppingCallback` + `load_best_model_at_end`** | Automatically restores the checkpoint with the highest validation F1 and stops if validation stops improving. | **Using the last epoch** risks deploying an overfitted checkpoint. |
-| **Gradio (`app.py`)** | Built-in ML components (`gr.Label`, examples, warnings) and native zero-config hosting on Hugging Face Spaces. | **Flask/FastAPI + React** requires separate frontend/backend code and manual hosting setup. |
-
----
-
-## 5. How to Run Everything Step-by-Step
-
-### Step 1: Create a Virtual Environment & Install Dependencies
-On Windows, use a local `.venv` inside the project folder so paths stay short (avoids Windows Long Path errors with `torch`):
+### Step 1: Set Up Environment (First Time Only)
+On Windows, install inside a local `.venv` so paths stay short:
 
 ```powershell
 python -m venv .venv
@@ -143,36 +141,110 @@ pip install -r requirements.txt
 pytest -v
 ```
 
-### Step 3: Fine-Tune DistilBERT
-No Hugging Face login is required to download `distilbert-base-uncased` or `dair-ai/emotion`:
-
+### Step 3: Run Training
+Basic run (downloads model + dataset automatically, trains for 3 epochs, saves locally):
 ```powershell
-# Local run (CPU works, or use Google Colab T4 GPU for ~3-5 min training)
-python -m src.train --epochs 3 --train-batch-size 16
+python -m src.train
 ```
 
-To push your fine-tuned model to Hugging Face Hub (login required only for uploading):
+Customize hyperparameters with CLI flags:
+```powershell
+python -m src.train `
+  --dataset-name dair-ai/emotion `
+  --epochs 3 `
+  --train-batch-size 16 `
+  --learning-rate 2e-5 `
+  --max-length 256 `
+  --output-dir artifacts/distilbert-emotion
+```
 
+Train and upload directly to Hugging Face Hub (login required only for uploading):
 ```powershell
 huggingface-cli login
 python -m src.train --hub-model-id "<your-username>/distilbert-emotion" --push-to-hub
 ```
 
-### Step 4: Run the Gradio App Locally
+### What Training Outputs
+Everything is saved in `artifacts/distilbert-emotion/`:
+- `best_model/` — Best model weights, tokenizer files, and `config.json` (with `id2label` / `label2id`).
+- `metrics.json` — Training runtime plus validation & test `accuracy`, weighted `f1`, and `f1_macro`.
+
+*(Tip: Training on CPU works for testing, or use `--epochs 1`. For fast 3-epoch training, run the same command in a free Google Colab T4 GPU runtime.)*
+
+---
+
+## 6. How to Predict (`src/predict.py` & `app.py`)
+
+### Option A: Predict Using the Gradio Web App (`app.py`)
+After training finishes (`artifacts/distilbert-emotion/best_model/` exists), run:
 ```powershell
 python app.py
 ```
 Open the URL printed in the terminal (usually `http://127.0.0.1:7860`).
+- Empty/whitespace input shows a clean `gr.Error`.
+- Inputs longer than `256` tokens show a `gr.Warning` letting you know the text was truncated.
 
-### Step 5: Deploy to Hugging Face Spaces
-1. Create a new **Gradio** Space on Hugging Face (CPU basic is free).
-2. Upload/push `app.py`, `src/`, `requirements.txt`, and `README.md`.
-3. In the Space **Settings → Variables and secrets**, add a **Variable**:
-   - **Name:** `MODEL_ID`
-   - **Value:** `<your-username>/distilbert-emotion`
-4. Open your live Space and test normal sentences, empty text (error handling), and long paragraphs (truncation warning).
+To load a model directly from Hugging Face Hub instead of local disk:
+```powershell
+$env:MODEL_ID = "<your-username>/distilbert-emotion"
+python app.py
+```
+
+### Option B: Predict Directly in Python (`src/predict.py`)
+```python
+from src.predict import TextClassifier
+
+classifier = TextClassifier()  # Uses MODEL_ID env var or artifacts/distilbert-emotion/best_model
+result = classifier.predict("I am so excited to start this project!")
+
+print(result.label)          # e.g. "joy"
+print(result.confidence)     # e.g. 0.9942
+print(result.scores)         # {"sadness": 0.001, "joy": 0.9942, ...}
+print(result.was_truncated)  # False
+```
 
 ---
 
-## 6. Viva Preparation
-See [viva_prep.txt](viva_prep.txt) for 26 Basic-to-Advanced panel viva questions, model answers, and live troubleshooting scenarios.
+## 7. Project Folder & Function Reference
+
+```text
+NLP/
+├── src/
+│   ├── __init__.py         # Marks src/ as a Python package
+│   ├── config.py           # ProjectConfig dataclass (all hyperparameters & paths)
+│   ├── data.py             # validate_dataset, extract_label_mappings, load_and_prepare_data
+│   ├── train.py            # build_compute_metrics, train, parse_args, main
+│   └── predict.py          # PredictionResult, resolve_model_source, TextClassifier.predict
+├── tests/
+│   └── test_pipeline.py    # Unit tests for dataset validation, label maps & error handling
+├── artifacts/              # Created by training (gitignored; upload models to HF Hub instead)
+├── app.py                  # get_classifier, classify_text, build_demo (Gradio UI)
+├── requirements.txt        # Pinned dependencies for local & HF Spaces
+├── pyproject.toml          # Configures pytest pythonpath = ["."]
+├── viva_prep.txt           # 26 Basic-to-Advanced viva Q&As (plain text)
+└── README.md               # This guide + HF Spaces YAML header
+```
+
+---
+
+## 8. Why Used vs. Why NOT Used (Design Decisions)
+
+| Choice Made | Why We Used It | Why We Did NOT Use the Alternative |
+| :--- | :--- | :--- |
+| **`distilbert-base-uncased`** | 40% smaller and 60% faster than BERT while keeping ~97% of its accuracy; runs well on free Colab GPUs and CPU Spaces. | **Full BERT-base** is slower; **GPT/LLMs** are decoder-only (built for text generation, heavier and slower for 6-class classification). |
+| **Hugging Face `Trainer` API** | Handles training loop, `AdamW`, warmup, `fp16`, checkpointing, early stopping, and Hub upload cleanly. | **Raw PyTorch loop** requires 100+ lines of boilerplate and is more error-prone. |
+| **`DataCollatorWithPadding`** | **Dynamic padding** pads each batch only to its longest sentence, saving memory and time. | **Static `padding="max_length"`** pads every short sentence to 256 tokens, wasting compute. |
+| **`dair-ai/emotion` (6 classes)** | Multi-class problem demonstrates `id2label`/`label2id` mapping and Macro/Weighted F1 clearly. | **Binary datasets** only show 0/1 classification and don't showcase multi-class probability bars. |
+| **`id2label` & `label2id` in config** | Saves label names inside the model's `config.json` so `app.py` never hardcodes labels. | **Hardcoding labels in `app.py`** breaks if you retrain on another dataset. |
+| **Gradio (`app.py`)** | Built-in ML UI components (`gr.Label`, examples, warnings) and native hosting on Hugging Face Spaces. | **Flask/FastAPI + React** requires separate frontend/backend code and manual hosting. |
+
+---
+
+## 9. Deploy to Hugging Face Spaces
+
+1. Create a new **Gradio** Space on Hugging Face (**CPU basic** is free).
+2. Push `app.py`, `src/`, `requirements.txt`, and `README.md` to your Space repository (do **not** push `.venv/` or `artifacts/`).
+3. In your Space **Settings → Variables and secrets**, add a **Variable**:
+   - **Name:** `MODEL_ID`
+   - **Value:** `<your-username>/distilbert-emotion`
+4. Open the live Space and test normal text, empty input (error message), and long text (truncation warning).
