@@ -1,0 +1,16 @@
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Python cache & test artifacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+
+# Trained model checkpoints (large files; host on Hugging Face Hub instead)
+artifacts/
+
+# Environment secrets
+.env

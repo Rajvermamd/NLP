@@ -1,0 +1,164 @@
+PANEL VIVA ASSESSMENT: BASIC TO ADVANCED QUESTIONS AND ANSWERS
+Month 4: Transformers & NLP with Hugging Face
+Format: 15-25 minutes | 2-3 Panel Members | Weight: 40% (Minimum 70% required)
+
+======================================================================
+LEVEL 1: BASIC QUESTIONS (FOUNDATIONS)
+======================================================================
+
+Q1. What is NLP (Natural Language Processing)?
+Answer:
+NLP is a branch of AI that helps computers understand, interpret, and generate human language. Common NLP tasks include text classification (like sentiment or emotion detection), translation, summarization, and question answering.
+
+Q2. What is text classification?
+Answer:
+Text classification is the task of assigning a piece of text (such as a sentence, review, or email) to one or more predefined categories. In our project, we classify sentences into 6 emotion categories: sadness, joy, love, anger, fear, and surprise.
+
+Q3. What is Hugging Face?
+Answer:
+Hugging Face is an open-source AI platform and ecosystem. It provides:
+- The Transformers library (for loading and training models like BERT and DistilBERT).
+- The Datasets library (for loading and processing datasets like dair-ai/emotion).
+- The Evaluate library (for computing metrics like accuracy and F1).
+- Hugging Face Hub (a place to host models and datasets) and Spaces (a place to host live demos like Gradio apps).
+
+Q4. What is a Transformer model?
+Answer:
+A Transformer is a deep learning architecture introduced in 2017 ("Attention Is All You Need"). Instead of reading words one by one like older RNNs or LSTMs, Transformers process all words in a sentence at the same time using an attention mechanism, which makes them much faster and better at understanding context.
+
+Q5. What is DistilBERT?
+Answer:
+DistilBERT is a smaller, faster, and lighter version of BERT. It has 6 layers instead of BERT's 12 layers, uses about 40% fewer parameters, runs about 60% faster, and still keeps around 97% of BERT's accuracy.
+
+Q6. What is fine-tuning?
+Answer:
+Pre-trained models like DistilBERT already understand English grammar and word meanings because they were trained on huge amounts of text. Fine-tuning means taking that pre-trained model and training it a little bit more on our specific labeled dataset (like emotions) so it learns our specific task.
+
+Q7. Why do we split data into train, validation, and test sets?
+Answer:
+- Train set: Used by the model to learn patterns and update its weights.
+- Validation set: Used during training (after each epoch) to check how well the model is generalizing and to pick the best checkpoint.
+- Test set: Held out until the very end to give an unbiased final score on unseen data.
+
+Q8. What is tokenization?
+Answer:
+Computers cannot read raw text directly—they only understand numbers. Tokenization splits text into smaller pieces called tokens (words or subwords) and converts each token into an integer ID using the model's vocabulary.
+
+Q9. What is Gradio, and why did we use it?
+Answer:
+Gradio is a Python library that lets us quickly build a web interface for machine learning models. In our project (app.py), Gradio gives users a text box to enter a sentence, displays the predicted emotion probabilities, and runs smoothly on Hugging Face Spaces.
+
+
+======================================================================
+LEVEL 2: INTERMEDIATE QUESTIONS (PRACTICAL & HUGGING FACE TOOLS)
+======================================================================
+
+Q10. Walk us through your project structure and how the files work together.
+Answer:
+1. src/config.py: Stores all settings in one place (model name distilbert-base-uncased, dataset dair-ai/emotion, max_length=256, learning_rate=2e-5, epochs=3, batch sizes).
+2. src/data.py: Downloads the dataset, checks that train and validation splits and required columns exist, removes empty text rows, extracts id2label and label2id, tokenizes the text, and creates a DataCollatorWithPadding.
+3. src/train.py: Loads DistilBERT with a classification head, sets up TrainingArguments and Trainer with EarlyStoppingCallback, trains the model, evaluates accuracy and F1, and saves the best model to artifacts/distilbert-emotion/best_model plus metrics.json.
+4. src/predict.py: Loads the saved model (from MODEL_ID or local best_model), validates that the input text is not empty, checks if the text was truncated, and returns class probabilities.
+5. app.py: Creates the Gradio web app, handles errors cleanly with gr.Error and gr.Warning, and provides example sentences for testing.
+
+Q11. What is WordPiece tokenization, and what are [CLS] and [SEP] tokens?
+Answer:
+WordPiece breaks rare or long words into common subword pieces (for example, "unhappily" might become "un" and "##happily"). This prevents unknown-word errors.
+- [CLS] is a special token added at the start of every sentence; its final representation is used by the classification layer to predict the label.
+- [SEP] is a special token added at the end to mark where the sentence ends.
+
+Q12. What is an attention mask?
+Answer:
+When sentences in a batch have different lengths, shorter sentences are padded with 0s so all sentences have the same length. The attention mask is a list of 1s and 0s where 1 means "real token" and 0 means "padding token". This tells the model to ignore the padding tokens.
+
+Q13. Why did you use DataCollatorWithPadding instead of padding every sentence to max_length=256?
+Answer:
+If we pad every sentence in the dataset to 256 tokens up front, short sentences waste a lot of memory and GPU time on empty padding tokens. DataCollatorWithPadding uses dynamic padding: it only pads each batch to the length of the longest sentence in that specific batch, which makes training faster and uses less memory.
+
+Q14. Why did you pass id2label and label2id when loading AutoModelForSequenceClassification?
+Answer:
+Inside the model, labels are numbers (0, 1, 2, 3, 4, 5). Passing id2label and label2id saves the human-readable emotion names ("sadness", "joy", etc.) into the model's config.json. That way, our Gradio app automatically shows real emotion names instead of numbers.
+
+Q15. What does the Hugging Face Trainer API do for us?
+Answer:
+Trainer handles the entire training loop automatically: forward pass, loss calculation, backpropagation, AdamW optimizer, learning rate warmup and decay, mixed precision (fp16), epoch-level evaluation, saving checkpoints, keeping the best model (load_best_model_at_end=True), and pushing to Hugging Face Hub.
+
+Q16. Why did you use learning_rate=2e-5 and num_train_epochs=3?
+Answer:
+Because DistilBERT is already pre-trained, its weights are already good. Using a large learning rate (like 1e-3) would destroy what it already knows. A small learning rate like 2e-5 gently adjusts the weights for our task, and 3 epochs with early stopping is enough to learn well without overfitting.
+
+Q17. What is the difference between Accuracy, Weighted F1, and Macro F1?
+Answer:
+- Accuracy: Percentage of total predictions that were correct. It can look high even if the model ignores rare classes.
+- Macro F1: Calculates F1 for each class separately and takes the simple average. Every class has equal weight, so rare classes matter just as much as common ones.
+- Weighted F1: Averages the F1 of each class weighted by how many examples each class has.
+
+Q18. What error handling did you build into your code?
+Answer:
+- In src/data.py: Checks that the dataset has train/validation splits and required columns, and filters out null or whitespace-only text.
+- In src/train.py: Catches CUDA OutOfMemoryError with clear advice, and validates hub_model_id before pushing to Hub.
+- In src/predict.py and app.py: Rejects empty or whitespace-only user input with gr.Error, catches model loading errors cleanly, and shows a gr.Warning if the user's text was longer than 256 tokens and had to be truncated.
+
+
+======================================================================
+LEVEL 3: ADVANCED QUESTIONS (DEEP CONCEPTS & TROUBLESHOOTING)
+======================================================================
+
+Q19. Explain Self-Attention mathematically and why we divide by the square root of d_k.
+Answer:
+Each token embedding is multiplied by three learned weight matrices to produce Query (Q), Key (K), and Value (V) vectors.
+Attention is computed as:
+Attention(Q, K, V) = softmax((Q * K^T) / sqrt(d_k)) * V
+
+We divide by sqrt(d_k) (where d_k is the dimension of the Key vectors) because when d_k is large, the dot product Q * K^T produces very large numbers. Large numbers push the softmax function into flat regions where gradients become almost zero (vanishing gradients), which stalls learning. Scaling by sqrt(d_k) keeps the variance stable around 1.
+
+Q20. How is DistilBERT trained during knowledge distillation?
+Answer:
+DistilBERT (student) is trained to mimic a full BERT-base model (teacher) using a triple loss function:
+1. Distillation loss (KL divergence / cross-entropy between the student's soft probability distribution and the teacher's soft probability distribution).
+2. Masked Language Modeling (MLM) loss on the true masked tokens.
+3. Cosine embedding loss to align the direction of the student's hidden state vectors with the teacher's hidden states.
+
+Q21. Why use an encoder-only model (DistilBERT) for classification instead of a decoder-only LLM (like GPT)?
+Answer:
+Encoder-only models use bidirectional attention, so every token looks at both left and right context simultaneously. This gives a rich representation of the full sentence for classification. Decoder-only models use causal (left-to-right only) attention designed for text generation, and they are much larger, slower, and more expensive to run for a simple classification task.
+
+Q22. Scenario: During training, training loss keeps going down, but validation loss starts going up after Epoch 2. What is wrong and how do you fix it?
+Answer:
+Problem: Overfitting—the model is memorizing the training data instead of learning general patterns.
+Fixes:
+1. Use load_best_model_at_end=True and EarlyStoppingCallback so training stops when validation performance stops improving.
+2. Reduce num_train_epochs (e.g., from 3 to 2).
+3. Increase regularization: raise weight_decay (e.g., 0.01 to 0.05) or dropout.
+4. Collect more training data or apply data augmentation.
+
+Q23. Scenario: Your dataset is heavily imbalanced (90% joy, 2% surprise), and the model never predicts surprise. What would you change?
+Answer:
+Problem: Standard Cross-Entropy loss is dominated by the majority class, and accuracy hides the failure on rare classes.
+Fixes:
+1. Change metric_for_best_model from accuracy or weighted F1 to "f1_macro" so rare classes count equally.
+2. Compute inverse class weights (using sklearn's compute_class_weight) and override Trainer.compute_loss() to pass those weights into CrossEntropyLoss.
+3. Use stratified splits so every split keeps the same class ratios, and check a confusion matrix per class.
+
+Q24. Scenario: You get "CUDA out of memory" during training. How do you fix it without dropping data?
+Answer:
+Fixes:
+1. Lower per_device_train_batch_size (e.g., from 16 to 8 or 4) and set gradient_accumulation_steps=2 or 4 so the effective batch size stays the same.
+2. Enable mixed precision training (fp16=True or bf16=True).
+3. Lower max_length (e.g., from 256 to 128 if sentences are short).
+4. Enable gradient_checkpointing=True to trade a bit of extra compute time for much lower GPU memory usage.
+
+Q25. Scenario: Users paste 1,000-word documents into your Gradio app, but DistilBERT only supports up to 512 tokens. What happens and how would you solve it?
+Answer:
+Right now, truncation=True cuts off everything after max_length (256 tokens), so important information at the end of the document is lost.
+Fixes:
+1. Quick fix: Increase max_length up to 512 (DistilBERT's hard limit) or use head+tail truncation (keep the first 128 tokens and last 382 tokens).
+2. Chunking: Split long documents into overlapping 512-token chunks (sliding window) and average or max-pool the predicted probabilities across chunks.
+3. Model upgrade: Switch to a long-context encoder like Longformer (up to 4,096 tokens) or ModernBERT (up to 8,192 tokens).
+
+Q26. Scenario: Your Gradio demo on Hugging Face Spaces (free CPU) takes 3 seconds per prediction. How do you make it faster?
+Answer:
+Fixes:
+1. Export the model to ONNX format using Hugging Face Optimum (ORTModelForSequenceClassification) and apply dynamic INT8 quantization, which usually speeds up CPU inference by 2x to 4x with almost no accuracy drop.
+2. Keep the model cached in memory (already done via lazy loading in app.py's get_classifier()).
+3. Enable Gradio request batching/queuing (demo.queue()) if multiple users hit the Space at once.
